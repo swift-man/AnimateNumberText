@@ -27,6 +27,8 @@ extension String {
   )
 
   var requiresUnifiedText: Bool {
+    // A newline in its own HStack column cannot move subsequent letters to a new line.
+    if contains(where: \.isNewline) { return true }
     guard let pattern = Self.contextualText else { return true }
     return pattern.firstMatch(in: self, range: NSRange(startIndex..., in: self)) != nil
   }

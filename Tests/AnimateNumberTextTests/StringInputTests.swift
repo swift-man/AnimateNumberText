@@ -148,6 +148,13 @@ struct StringReviewRegressionTests {
     #expect(columns.map(\.value) == [.string("한"), .string("글"), .string("!")])
   }
 
+  @Test(arguments: ["\n", "\r", "\r\n", "\u{000B}", "\u{000C}", "\u{0085}", "\u{2028}", "\u{2029}"])
+  func keepsExplicitLineBreaksInOneText(_ separator: String) {
+    #expect("A\(separator)B".requiresUnifiedText)
+    #expect("\(separator)한글 12\(separator)".requiresUnifiedText)
+    #expect(!"A B".requiresUnifiedText)
+  }
+
   @Test
   func preservesContextualText() {
     for text in ["مرحبا", "ABC שלום", "A\u{2067}B\u{2069}", "١٢٣", "ᠮᠣᠩᠭᠣᠯ"] {

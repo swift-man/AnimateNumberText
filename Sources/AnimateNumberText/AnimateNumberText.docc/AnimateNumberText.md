@@ -54,6 +54,10 @@ on first appearance and whenever they change. Each letter rolls as a whole
 Swift `Character`. With Reduce Motion enabled, letters and digits in string inputs
 appear immediately. VoiceOver reads the string as a single label.
 
+Use animated strings for short labels that fit on one line. The columns
+do not wrap or truncate together when space is limited. Explicit line breaks
+such as `"A\nB"` use one static SwiftUI `Text` to preserve the lines.
+
 Right-to-left layouts and strings containing right-to-left characters,
 bidirectional controls or contextual joining characters use a single static
 SwiftUI `Text` to preserve reading order and letter forms.
@@ -98,7 +102,10 @@ In `.reel()`, letters and digits settle independently. Each group follows
 its own left-to-right sequence, so a trailing letter can stop before the
 last digit. Each letter reel cycles through at most ten letters per revolution,
 starting at its own position and wrapping to the beginning of the input.
-This keeps the number of steps per revolution bounded for long strings.
+The ten-letter limit applies to each revolution. The delay between stops
+still applies to every letter. For 40 letters, the last reel stops after
+10.65 seconds by default. Use `.reel(settleDuration: 0.03)` to reduce this
+to 2.07 seconds, or set `settleDuration` to zero to stop all reels together.
 
 String inputs such as `"잔액 01,250원"` preserve leading zeros and spacing
 without numeric formatting. ASCII digits roll when the value changes.
