@@ -7,10 +7,13 @@
 
 import SwiftUI
 
-/// A SwiftUI view that animates digit changes for a bound numeric value.
+/// A SwiftUI view that animates digit changes for a number or a preformatted string.
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
 public struct AnimateNumberText: View {
-  private let formatter: AnimateNumberTextFormatter
+  private let formatter: AnimateNumberTextFormatter?
+
+  @Binding
+  private var stringInput: String
   
   // MARK: - Text Properties
   private let font: Font
@@ -62,6 +65,7 @@ public struct AnimateNumberText: View {
     self.font = font
     self.weight = weight
     self._value = value
+    self._stringInput = .constant("")
     self._textColor = textColor
     self.animation = animation
     self.glyphBleed = glyphBleed.sanitizedGlyphBleed
@@ -104,18 +108,66 @@ public struct AnimateNumberText: View {
               glyphBleed: glyphBleed)
   }
 
+  /// Rolls letters and ASCII digits in a bound string, preserving leading zeros and separators.
+  public init(
+    font: Font = .largeTitle,
+    weight: Font.Weight = .regular,
+    value: Binding<String>,
+    textColor: Binding<Color> = .constant(.primary),
+    animation: AnimateNumberTextAnimation = .smooth(),
+    glyphBleed: EdgeInsets = EdgeInsets()
+  ) {
+    self.font = font
+    self.weight = weight
+    self._value = .constant(0)
+    self._stringInput = value
+    self._textColor = textColor
+    self.animation = animation
+    self.glyphBleed = glyphBleed.sanitizedGlyphBleed
+    self.formatter = nil
+  }
+
+  /// Rolls letters on appearance and animates changes to letters and ASCII digits.
+  public init(
+    font: Font = .largeTitle,
+    weight: Font.Weight = .regular,
+    value: String,
+    textColor: Color = .primary,
+    animation: AnimateNumberTextAnimation = .smooth(),
+    glyphBleed: EdgeInsets = EdgeInsets()
+  ) {
+    self.init(font: font,
+              weight: weight,
+              value: .constant(value),
+              textColor: .constant(textColor),
+              animation: animation,
+              glyphBleed: glyphBleed)
+  }
+
+  var displayText: String {
+    formatter?.string(from: value) ?? stringInput
+  }
+
   public var body: some View {
-    let stringValue = formatter.string(from: value)
+    let stringValue = displayText
     let columns = renderedColumns
+    let symbols = formatter == nil ? animationRange.rollingSymbols : []
 
     HStack(spacing: 0) {
       ForEach(columns) { renderedColumn in
         switch renderedColumn.column.value {
         case .string(let string):
-          Text(string)
-            .font(font)
-            .fontWeight(weight)
-            .foregroundColor(textColor)
+          if let ordinal = renderedColumn.letterOrdinal {
+            RollingCharacter(target: string, symbols: symbols, ordinal: ordinal,
+                             animation: animation, glyphBleed: glyphBleed)
+              .font(font.weight(weight))
+              .foregroundColor(textColor)
+          } else {
+            Text(string)
+              .font(font)
+              .fontWeight(weight)
+              .foregroundColor(textColor)
+          }
         case .number:
           digitColumn(for: renderedColumn.column,
                       digitOrdinal: renderedColumn.digitOrdinal,
@@ -160,23 +212,31 @@ public struct AnimateNumberText: View {
   @MainActor
   private func resizeAnimationRange(to stringValue: String) {
     withoutAnimation {
-      animationRange.resizeForAnimation(to: stringValue)
+      if formatter == nil {
+        animationRange.alignStringColumns(to: stringValue)
+      } else {
+        animationRange.resizeForAnimation(to: stringValue)
+      }
       synchronizeReelPositions()
     }
   }
 
   private var renderedColumns: [RenderedTextColumn] {
     var digitOrdinal = 0
+    var letterOrdinal = 0
     let digitCount = animationRange.digitCount
 
     return animationRange.map { column in
       let ordinal = column.value.isNumber ? digitOrdinal : nil
+      let letter = formatter == nil && column.value.rollingSymbol != nil ? letterOrdinal : nil
+      if letter != nil { letterOrdinal += 1 }
 
       if column.value.isNumber {
         digitOrdinal += 1
       }
 
       return RenderedTextColumn(column: column,
+                                letterOrdinal: letter,
                                 digitOrdinal: ordinal,
                                 digitCount: digitCount)
     }
@@ -334,6 +394,7 @@ public struct AnimateNumberText: View {
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
 private struct RenderedTextColumn: Identifiable {
   let column: TextColumn
+  let letterOrdinal: Int?
   let digitOrdinal: Int?
   let digitCount: Int
 

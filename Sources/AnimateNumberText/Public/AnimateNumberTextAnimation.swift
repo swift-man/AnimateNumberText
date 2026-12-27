@@ -8,7 +8,7 @@
 import Foundation
 import SwiftUI
 
-/// Animation configuration for ``AnimateNumberText`` digit updates.
+/// Animation configuration for ``AnimateNumberText`` letter and digit updates.
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
 public struct AnimateNumberTextAnimation: Equatable, Sendable {
   enum Style: Equatable, Sendable {
@@ -16,7 +16,15 @@ public struct AnimateNumberTextAnimation: Equatable, Sendable {
     case reel(spinningDuration: TimeInterval, settleDuration: TimeInterval, revolutions: Int)
   }
 
+  /// Travel direction for letters during a smooth transition.
+  public enum LetterDirection: Equatable, Sendable {
+    case up
+    case down
+  }
+
   let style: Style
+  let letterDirection: LetterDirection
+  let letterStagger: TimeInterval
 
   /// Creates a smooth digit animation that accelerates then decelerates.
   ///
@@ -24,6 +32,20 @@ public struct AnimateNumberTextAnimation: Equatable, Sendable {
   /// their in-flight velocity instead of restarting from a standstill.
   public static func smooth(duration: TimeInterval = 0.5) -> AnimateNumberTextAnimation {
     AnimateNumberTextAnimation(style: .smooth(duration: duration))
+  }
+
+  /// Slides each new letter into place once. Digits keep their usual smooth motion.
+  ///
+  /// - Parameters:
+  ///   - duration: Spring response in seconds.
+  ///   - direction: Use `.down` to bring letters in from above.
+  ///   - stagger: Additional delay in seconds per letter, from left to right.
+  public static func smooth(duration: TimeInterval = 0.5,
+                            direction: LetterDirection,
+                            stagger: TimeInterval = 0) -> AnimateNumberTextAnimation {
+    AnimateNumberTextAnimation(style: .smooth(duration: duration),
+                               letterDirection: direction,
+                               letterStagger: stagger.isFinite ? max(0, stagger) : 0)
   }
 
   /// Creates a slot-machine reel animation.
@@ -49,7 +71,9 @@ public struct AnimateNumberTextAnimation: Equatable, Sendable {
                                             revolutions: Swift.max(0, revolutions)))
   }
 
-  private init(style: Style) {
+  private init(style: Style, letterDirection: LetterDirection = .up, letterStagger: TimeInterval = 0) {
+    self.letterDirection = letterDirection
+    self.letterStagger = letterStagger
     self.style = style
   }
 }
