@@ -29,7 +29,12 @@ Animate letters and digits in SwiftUI. [See the string animations](#animated-str
 
 Pass a `String` or `Binding<String>` to animate letters on first appearance
 and when they change. Each Hangul syllable moves as a single Swift
-`Character`. With Reduce Motion enabled, letters appear immediately.
+`Character`. With Reduce Motion enabled, letters and digits in string inputs
+appear immediately. VoiceOver reads the string as a single label.
+
+Right-to-left layouts and strings containing right-to-left characters,
+bidirectional controls or contextual joining characters use a single static
+SwiftUI `Text` to preserve reading order and letter forms.
 
 | Animation | Letter movement |
 | --- | --- |
@@ -78,6 +83,10 @@ VStack {
 ```
 
 ### Mixed text and numbers
+
+In `.reel()`, letters and digits settle independently. Each group follows
+its own left-to-right sequence, so a trailing letter can stop before the
+last digit.
 
 String inputs such as `"잔액 01,250원"` preserve leading zeros and spacing
 without numeric formatting. ASCII digits roll when the value changes.

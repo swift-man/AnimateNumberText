@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// The two glyphs on either side of a partially completed step.
+struct LetterFrame: Equatable {
+  let current: String
+  var incoming = ""
+  var fraction = 0.0
+  var direction: CGFloat = 1
+
+  func aligned(to newDirection: CGFloat) -> LetterFrame {
+    guard fraction > 0, direction != newDirection else { return self }
+    return LetterFrame(current: incoming, incoming: current, fraction: 1 - fraction, direction: newDirection)
+  }
+}
+
 struct CharacterRoll {
   let previous: String
   let target: String
@@ -7,8 +20,16 @@ struct CharacterRoll {
   let ordinal: Int
   let animation: AnimateNumberTextAnimation
 
+  var interrupted: LetterFrame?
+
+  var start: LetterFrame {
+    interrupted?.aligned(to: direction) ?? LetterFrame(current: previous)
+  }
+
+  private var extraStep: Double { start.fraction > 0 ? 1 : 0 }
+
   var steps: Double {
-    1 + Double(animation.reelRevolutions) * Double(symbols.count)
+    extraStep + 1 + Double(animation.reelRevolutions) * Double(symbols.count)
   }
 
   var direction: CGFloat {
@@ -22,12 +43,33 @@ struct CharacterRoll {
   }
 
   func symbol(at step: Double) -> String {
-    if step <= 0 { return previous }
+    if step <= 0 { return start.current }
+    if step == extraStep { return start.incoming }
     if step > steps { return "" }
     if step == steps || symbols.isEmpty { return target }
-    let offset = Int((step - 1).truncatingRemainder(dividingBy: Double(symbols.count)))
+    let offset = Int((step - extraStep - 1).truncatingRemainder(dividingBy: Double(symbols.count)))
     return symbols[(ordinal + offset) % symbols.count]
   }
+
+  func frame(at position: Double) -> LetterFrame {
+    let base = floor(position)
+    let fraction = position - base
+    return LetterFrame(current: symbol(at: base),
+                       incoming: fraction > 0 ? symbol(at: base + 1) : "",
+                       fraction: fraction, direction: direction)
+  }
+
+  var measuredLetters: [String] {
+    var letters = [start.current, start.incoming, target]
+    if animation.reelRevolutions > 0 { letters += symbols }
+    var seen = Set<String>()
+    return letters.filter { !$0.isEmpty && seen.insert($0).inserted }
+  }
+}
+
+// Keep presentation progress across target changes without invalidating the parent every frame.
+private final class LetterPresentation {
+  var frame = LetterFrame(current: "")
 }
 
 struct RollingCharacter: View {
@@ -38,49 +80,66 @@ struct RollingCharacter: View {
   let glyphBleed: EdgeInsets
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var lastTarget = ""
+  @State private var presentation = LetterPresentation()
 
   var body: some View {
-    Text(verbatim: target)
-      .hidden()
-      .overlay {
-        if reduceMotion {
-          Text(verbatim: target)
-        } else {
-          CharacterTransition(roll: CharacterRoll(previous: lastTarget,
-                                                  target: target,
-                                                  symbols: symbols,
-                                                  ordinal: ordinal,
-                                                  animation: animation))
-            .id(target)
-            .onAppear { lastTarget = target }
-        }
-      }
-      .clipShape(GlyphBleedClipShape(glyphBleed: glyphBleed))
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(Text(verbatim: target))
+    if reduceMotion {
+      Text(verbatim: target)
+        .onAppear { presentation.frame = LetterFrame(current: target) }
+        .onChange(of: target) { presentation.frame = LetterFrame(current: $0) }
+    } else {
+      let frame = presentation.frame
+      CharacterTransition(roll: CharacterRoll(previous: frame.current, target: target,
+                                               symbols: symbols, ordinal: ordinal,
+                                               animation: animation, interrupted: frame),
+                          presentation: presentation)
+        .id(target)
+        .clipShape(GlyphBleedClipShape(glyphBleed: glyphBleed))
+    }
   }
 }
 
 private struct CharacterTransition: View {
-  // Freeze the start and reel contents for this target, including during parent redraws.
-  @State var roll: CharacterRoll
-  @State private var position = 0.0
+  @State private var roll: CharacterRoll
+  @State private var position: Double
+  @State private var settled = false
+  let presentation: LetterPresentation
+
+  init(roll: CharacterRoll, presentation: LetterPresentation) {
+    _roll = State(initialValue: roll)
+    _position = State(initialValue: roll.start.fraction)
+    self.presentation = presentation
+  }
 
   var body: some View {
-    CharacterStrip(roll: roll, position: position)
-      .onAppear {
-        let motion = roll.animation.digitAnimation(at: roll.ordinal, digitCount: roll.symbols.count)
-        withAnimation(roll.startDelay > 0 ? motion.delay(roll.startDelay) : motion) {
-          position = roll.steps
-        }
+    ZStack {
+      ForEach(settled ? [roll.target] : roll.measuredLetters, id: \.self) { letter in
+        Text(verbatim: letter).fixedSize().hidden()
       }
+    }
+    .overlay {
+      CharacterStrip(roll: roll, position: position) { value in
+        presentation.frame = roll.frame(at: value)
+        if value == roll.steps { settled = true }
+      }
+    }
+    .onAppear {
+      guard roll.start.current != roll.target || roll.start.fraction > 0 else {
+        settled = true
+        return
+      }
+      let motion = roll.animation.digitAnimation(at: roll.ordinal, digitCount: roll.symbols.count)
+      withAnimation(roll.startDelay > 0 ? motion.delay(roll.startDelay) : motion) {
+        position = roll.steps
+      }
+    }
   }
 }
 
 private struct CharacterStrip: View, @preconcurrency Animatable {
   let roll: CharacterRoll
   var position: Double
+  let recordPosition: (Double) -> Void
 
   var animatableData: Double {
     get { position }
@@ -98,5 +157,6 @@ private struct CharacterStrip: View, @preconcurrency Animatable {
           .offset(y: roll.direction * (CGFloat(offset) - fraction) * proxy.size.height)
       }
     }
+    .onChange(of: position, perform: recordPosition)
   }
 }

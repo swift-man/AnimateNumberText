@@ -51,7 +51,12 @@ struct ContentView: View {
 
 Pass a `String` or `Binding<String>` to animate letters, including Hangul,
 on first appearance and whenever they change. Each letter rolls as a whole
-Swift `Character`. With Reduce Motion enabled, letters appear immediately.
+Swift `Character`. With Reduce Motion enabled, letters and digits in string inputs
+appear immediately. VoiceOver reads the string as a single label.
+
+Right-to-left layouts and strings containing right-to-left characters,
+bidirectional controls or contextual joining characters use a single static
+SwiftUI `Text` to preserve reading order and letter forms.
 
 - `.smooth()` slides the new letter up into place.
 - `.reel()` cycles through letters in the input, alternating direction
@@ -88,6 +93,10 @@ AnimateNumberText(value: "안녕하세요", animation: .smooth(direction: .down,
 ```
 
 ### Mixed text and numbers
+
+In `.reel()`, letters and digits settle independently. Each group follows
+its own left-to-right sequence, so a trailing letter can stop before the
+last digit.
 
 String inputs such as `"잔액 01,250원"` preserve leading zeros and spacing
 without numeric formatting. ASCII digits roll when the value changes.

@@ -1,3 +1,17 @@
+import Foundation
+
+extension String {
+  // A row of separate Text views cannot perform bidi ordering or contextual shaping.
+  private static let contextualText = try? NSRegularExpression(
+    pattern: #"[\p{bc=R}\p{bc=AL}\p{bc=AN}\p{Bidi_Control}\p{Joining_Type=Dual_Joining}\p{sc=Mongolian}]"#
+  )
+
+  var requiresUnifiedText: Bool {
+    guard let pattern = Self.contextualText else { return true }
+    return pattern.firstMatch(in: self, range: NSRange(startIndex..., in: self)) != nil
+  }
+}
+
 extension TextType {
   var rollingSymbol: String? {
     guard case .string(let text) = self, let character = text.first,
@@ -17,7 +31,9 @@ extension Array where Element == TextColumn {
     var target = text.map { TextColumn(placeholderFor: $0) }
     let oldFields = digitFields
     let newFields = target.digitFields
-    guard count != target.count || oldFields != newFields else { return }
+    let sources = indices.filter { self[$0].value.rollingSymbol != nil }
+    let destinations = target.indices.filter { target[$0].value.rollingSymbol != nil }
+    guard count != target.count || oldFields != newFields || sources != destinations else { return }
 
     for (old, new) in zip(oldFields, newFields) {
       for (source, destination) in zip(old.reversed(), new.reversed()) {
@@ -25,11 +41,9 @@ extension Array where Element == TextColumn {
       }
     }
     // Retain letter identities so existing characters can roll into their replacements.
-    let letters = filter { $0.value.rollingSymbol != nil }
-    let destinations = target.indices.filter { target[$0].value.rollingSymbol != nil }
-    for (old, index) in zip(letters, destinations) {
+    for (source, index) in zip(sources, destinations) {
       let value = target[index].value
-      target[index] = old
+      target[index] = self[source]
       target[index].value = value
     }
     self = target

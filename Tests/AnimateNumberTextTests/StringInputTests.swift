@@ -104,3 +104,55 @@ struct CharacterRollTests {
     #expect(columns.rollingSymbols == ["안", "녕", "하", "세", "요"])
   }
 }
+
+struct StringReviewRegressionTests {
+  @Test
+  func movesLettersPastSeparatorsWithoutReplacingThem() {
+    var columns = "한 글".map { TextColumn(value: TextType($0)) }
+    let ids = [columns[0].id, columns[2].id]
+    columns.alignStringColumns(to: "한글!")
+    #expect(columns.prefix(2).map(\.id) == ids)
+    #expect(columns.map(\.value) == [.string("한"), .string("글"), .string("!")])
+  }
+
+  @Test
+  func preservesContextualText() {
+    for text in ["مرحبا", "ABC שלום", "A\u{2067}B\u{2069}", "١٢٣", "ᠮᠣᠩᠭᠣᠯ"] {
+      #expect(text.requiresUnifiedText)
+    }
+    #expect(!"한글 Wi 1:20 👋".requiresUnifiedText)
+  }
+
+  @Test
+  func interruptionDuringDelaySkipsUnseenTarget() {
+    let animation = AnimateNumberTextAnimation.smooth(direction: .down, stagger: 0.15)
+    let pending = CharacterRoll(previous: "A", target: "B", symbols: Array(repeating: "B", count: 4),
+                                ordinal: 3, animation: animation)
+    #expect(pending.startDelay > 0.1)
+    let frame = pending.frame(at: 0)
+    let next = CharacterRoll(previous: frame.current, target: "C", symbols: Array(repeating: "C", count: 4),
+                             ordinal: 3, animation: animation, interrupted: frame)
+    #expect(next.symbol(at: 0) == "A")
+    #expect(next.symbol(at: 1) == "C")
+  }
+
+  @Test
+  func interruptionRetainsBothVisibleLettersAndTheirOffset() {
+    let first = CharacterRoll(previous: "A", target: "B", symbols: ["B"], ordinal: 0, animation: .smooth())
+    let frame = first.frame(at: 0.375)
+    let next = CharacterRoll(previous: frame.current, target: "C", symbols: ["C"], ordinal: 0,
+                             animation: .smooth(), interrupted: frame)
+    #expect(next.frame(at: next.start.fraction) == frame)
+    #expect(next.frame(at: next.steps).current == "C")
+    #expect(frame.aligned(to: -1).fraction == 0.625)
+    #expect(frame.aligned(to: -1).current == "B")
+  }
+
+  @Test
+  func measuresWiderPreviousLettersAndReelCandidates() {
+    let slide = CharacterRoll(previous: "W", target: "i", symbols: ["i"], ordinal: 0, animation: .smooth())
+    let reel = CharacterRoll(previous: "", target: "i", symbols: ["W", "i"], ordinal: 1, animation: .reel())
+    #expect(slide.measuredLetters == ["W", "i"])
+    #expect(reel.measuredLetters == ["i", "W"])
+  }
+}

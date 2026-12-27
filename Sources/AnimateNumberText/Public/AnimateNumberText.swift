@@ -10,6 +10,9 @@ import SwiftUI
 /// A SwiftUI view that animates digit changes for a number or a preformatted string.
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
 public struct AnimateNumberText: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.layoutDirection) private var layoutDirection
+
   private let formatter: AnimateNumberTextFormatter?
 
   @Binding
@@ -150,10 +153,24 @@ public struct AnimateNumberText: View {
 
   public var body: some View {
     let stringValue = displayText
+    if formatter != nil {
+      animatedColumns(for: stringValue)
+    } else if layoutDirection == .rightToLeft || stringValue.requiresUnifiedText {
+      Text(verbatim: stringValue)
+        .font(font.weight(weight))
+        .foregroundColor(textColor)
+    } else {
+      animatedColumns(for: stringValue)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: stringValue))
+    }
+  }
+
+  private func animatedColumns(for stringValue: String) -> some View {
     let columns = renderedColumns
     let symbols = formatter == nil ? animationRange.rollingSymbols : []
 
-    HStack(spacing: 0) {
+    return HStack(spacing: 0) {
       ForEach(columns) { renderedColumn in
         switch renderedColumn.column.value {
         case .string(let string):
@@ -169,9 +186,13 @@ public struct AnimateNumberText: View {
               .foregroundColor(textColor)
           }
         case .number:
-          digitColumn(for: renderedColumn.column,
-                      digitOrdinal: renderedColumn.digitOrdinal,
-                      digitCount: renderedColumn.digitCount)
+          if formatter == nil && reduceMotion {
+            digitText(renderedColumn.column.value.digitValue ?? 0)
+          } else {
+            digitColumn(for: renderedColumn.column,
+                        digitOrdinal: renderedColumn.digitOrdinal,
+                        digitCount: renderedColumn.digitCount)
+          }
         }
       }
     }
@@ -194,7 +215,12 @@ public struct AnimateNumberText: View {
 
     guard animationRange.count == stringValue.count else { return }
 
-    settingAnimationRange(stringValue, isAnimate: true)
+    if formatter == nil && reduceMotion {
+      settingAnimationRange(stringValue, isAnimate: false)
+      synchronizeReelPositionsToCurrentDigits()
+    } else {
+      settingAnimationRange(stringValue, isAnimate: true)
+    }
     displayedString = stringValue
   }
 
