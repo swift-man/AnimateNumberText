@@ -1,10 +1,10 @@
 # ``AnimateNumberText``
 
-Animate numeric text changes with rolling digits in SwiftUI.
+Animate letters and digits in SwiftUI.
 
 ## Overview
 
-Use `AnimateNumberText` when a `Double` value should update visually instead of changing as a static string. The view splits the formatted value into characters, animates numeric digits vertically, and renders non-numeric characters such as currency symbols, commas, decimal points, spaces, and suffixes as text.
+Use `AnimateNumberText` with a `String` to roll letters and digits, or with a `Double` to roll digits while keeping formatted units and separators static.
 
 The package supports `NumberFormatter` for localized number formatting and an optional string format for appending units such as `"ms"` or `"원"`.
 
@@ -46,6 +46,75 @@ struct ContentView: View {
   }
 }
 ```
+
+## Animated Strings
+
+Pass a `String` or `Binding<String>` to animate letters, including Hangul,
+on first appearance and whenever they change. Each letter rolls as a whole
+Swift `Character`. With Reduce Motion enabled, letters and digits in string inputs
+appear immediately. VoiceOver reads the string as a single label.
+
+Use animated strings for short labels that fit on one line. The columns
+do not wrap or truncate together when space is limited. Explicit line breaks
+such as `"A\nB"` use one static SwiftUI `Text` to preserve the lines.
+
+Right-to-left layouts and strings containing right-to-left characters,
+bidirectional controls or contextual joining characters use a single static
+SwiftUI `Text` to preserve reading order and letter forms.
+
+- `.smooth()` slides the new letter up into place.
+- `.reel()` cycles through letters in the input, alternating direction
+  between adjacent letters and settling from left to right.
+
+```swift
+import SwiftUI
+import AnimateNumberText
+
+struct GreetingView: View {
+  @State private var word = "한글"
+
+  var body: some View {
+    VStack {
+      AnimateNumberText(value: word)
+      AnimateNumberText(value: $word, animation: .reel())
+
+      Button("Change") {
+        word = word == "한글" ? "사랑" : "한글"
+      }
+    }
+  }
+}
+```
+
+### Sliding letters down
+
+Use `.down` to slide letters in from above once. Set `stagger` to delay
+each successive letter in seconds. The default is zero, so all letters
+start together. These options leave digit animations unchanged.
+
+```swift
+AnimateNumberText(value: "안녕하세요", animation: .smooth(direction: .down, stagger: 0.15))
+```
+
+### Mixed text and numbers
+
+In `.reel()`, letters and digits settle independently. Each group follows
+its own left-to-right sequence, so a trailing letter can stop before the
+last digit. Each letter reel cycles through at most ten letters per revolution,
+starting at its own position and wrapping to the beginning of the input.
+The ten-letter limit applies to each revolution. The delay between stops
+still applies to every letter. For 40 letters, the last reel stops after
+10.65 seconds by default. Use `.reel(settleDuration: 0.03)` to reduce this
+to 2.07 seconds, or set `settleDuration` to zero to stop all reels together.
+
+String inputs such as `"잔액 01,250원"` preserve leading zeros and spacing
+without numeric formatting. ASCII digits roll when the value changes.
+Spaces, punctuation and emoji update immediately. For numeric inputs,
+formatted units and other text remain static.
+
+Digit groups are matched from left to right, with digits aligned from the
+right within each group. Commas keep digits together as in `1,000`.
+A colon separates groups, so the two parts of `01:59` update independently.
 
 ## Number Formatting
 

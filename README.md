@@ -1,6 +1,6 @@
 # AnimateNumberText
 
-SwiftUI-Version
+Animate letters and digits in SwiftUI. [See the string animations](#animated-strings).
 
 ![Badge](https://img.shields.io/badge/swift-white.svg?style=flat-square&logo=Swift)
 ![Badge](https://img.shields.io/badge/SwiftUI-001b87.svg?style=flat-square&logo=Swift&logoColor=black)
@@ -24,6 +24,106 @@ SwiftUI-Version
 
 ## Support StringFormat
 ![Image](/Assets/stringformatter.mov.gif)
+
+## Animated Strings
+
+Pass a `String` or `Binding<String>` to animate letters on first appearance
+and when they change. Each Hangul syllable moves as a single Swift
+`Character`. With Reduce Motion enabled, letters and digits in string inputs
+appear immediately. VoiceOver reads the string as a single label.
+
+Use animated strings for short labels that fit on one line. The columns
+do not wrap or truncate together when space is limited. Explicit line breaks
+such as `"A\nB"` use one static SwiftUI `Text` to preserve the lines.
+
+Right-to-left layouts and strings containing right-to-left characters,
+bidirectional controls or contextual joining characters use a single static
+SwiftUI `Text` to preserve reading order and letter forms.
+
+| Animation | Letter movement |
+| --- | --- |
+| `.smooth()` or `.smooth(direction: .up)` | Slide up once (default). |
+| `.smooth(direction: .down)` | Slide down once, all together. |
+| `.smooth(direction: .down, stagger: 0.15)` | Slide down once, starting 0.15 seconds apart. |
+| `.reel()` | Cycle through the input letters in alternating directions and stop from left to right. |
+
+### Smooth and reel
+
+![한글 changes to 사랑 and back with smooth above and reel below](Assets/hangul-comparison.gif)
+
+```swift
+import SwiftUI
+import AnimateNumberText
+
+struct GreetingView: View {
+  @State private var word = "한글"
+
+  var body: some View {
+    VStack {
+      AnimateNumberText(value: word, animation: .smooth())
+      AnimateNumberText(value: $word, animation: .reel())
+
+      Button("Change") {
+        word = word == "한글" ? "사랑" : "한글"
+      }
+    }
+  }
+}
+```
+
+### Sliding letters down
+
+![안녕하세요 changes to 반갑습니다 with simultaneous slides above and staggered slides below](Assets/hangul-down.gif)
+
+The `direction` and `stagger` options apply only to letters. With either
+`.up` or `.down`, `stagger` adds a delay in seconds for each successive
+letter. It defaults to zero.
+
+```swift
+VStack {
+  AnimateNumberText(value: "안녕하세요", animation: .smooth(direction: .down))
+  AnimateNumberText(value: "안녕하세요", animation: .smooth(direction: .down, stagger: 0.15))
+}
+```
+
+### Mixed text and numbers
+
+In `.reel()`, letters and digits settle independently. Each group follows
+its own left-to-right sequence, so a trailing letter can stop before the
+last digit. Each letter reel cycles through at most ten letters per revolution,
+starting at its own position and wrapping to the beginning of the input.
+The ten-letter limit applies to each revolution. The delay between stops
+still applies to every letter. For 40 letters, the last reel stops after
+10.65 seconds by default. Use `.reel(settleDuration: 0.03)` to reduce this
+to 2.07 seconds, or set `settleDuration` to zero to stop all reels together.
+
+String inputs such as `"잔액 01,250원"` preserve leading zeros and spacing
+without numeric formatting. ASCII digits roll when the value changes.
+Spaces, punctuation and emoji update immediately. For numeric inputs,
+formatted units and other text remain static.
+
+![잔액 01,250원 changes to 잔액 08,976원 with smooth above and reel below](Assets/string-comparison.gif)
+
+```swift
+struct BalanceView: View {
+  @State private var balance = "잔액 01,250원"
+
+  var body: some View {
+    VStack {
+      AnimateNumberText(value: balance, animation: .smooth())
+      AnimateNumberText(value: $balance, animation: .reel())
+
+      Button("Update") {
+        balance = balance == "잔액 01,250원" ? "잔액 08,976원" : "잔액 01,250원"
+      }
+    }
+  }
+}
+```
+
+Digit groups are matched from left to right, with digits aligned from the
+right within each group. Commas keep digits together as in `1,000`.
+A colon separates groups, so the two parts of `01:59` update independently.
 
 ## Example
 ```swift
