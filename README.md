@@ -260,9 +260,23 @@ not need to be rendered.
 
 ## Custom Font Clipping
 
-Some script or brush fonts draw glyphs outside their measured digit column. Use
-`glyphBleed` to give each digit column extra clipping space without changing the
-default layout for regular fonts.
+Use `glyphBleed` when a script or brush font clips a stroke at the edge of
+an animated letter or digit. Each inset expands the clipping area in points.
+The column width and spacing stay the same. Negative insets are treated as zero.
+
+For example, allow four extra points on either side of each rolling letter
+to show the flourishes in “Swift”.
+
+```swift
+AnimateNumberText(
+  font: .custom("SignPainter", size: 48),
+  value: "Swift",
+  animation: .reel(),
+  glyphBleed: EdgeInsets(top: 2, leading: 4, bottom: 2, trailing: 4)
+)
+```
+
+The same option works with a numeric binding.
 
 ```swift
 AnimateNumberText(font: .custom("SignPainter", size: 48),
