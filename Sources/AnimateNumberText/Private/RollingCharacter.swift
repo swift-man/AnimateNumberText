@@ -77,7 +77,7 @@ struct CharacterRoll {
 }
 
 // Keep presentation progress across target changes without invalidating the parent every frame.
-private final class LetterPresentation {
+final class LetterPresentation {
   var frame = LetterFrame(current: "")
 }
 
@@ -108,7 +108,7 @@ struct RollingCharacter: View {
   }
 }
 
-private struct CharacterTransition: View {
+struct CharacterTransition: View {
   @State private var roll: CharacterRoll
   @State private var position: Double
   @State private var settled = false
@@ -145,7 +145,7 @@ private struct CharacterTransition: View {
   }
 }
 
-private struct CharacterStrip: View, @preconcurrency Animatable {
+struct CharacterStrip: View, @preconcurrency Animatable {
   let roll: CharacterRoll
   var position: Double
   let recordPosition: (Double) -> Void
