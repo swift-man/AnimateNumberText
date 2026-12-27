@@ -96,7 +96,9 @@ AnimateNumberText(value: "안녕하세요", animation: .smooth(direction: .down,
 
 In `.reel()`, letters and digits settle independently. Each group follows
 its own left-to-right sequence, so a trailing letter can stop before the
-last digit.
+last digit. Each letter reel cycles through at most ten letters per revolution,
+starting at its own position and wrapping to the beginning of the input.
+This keeps the number of steps per revolution bounded for long strings.
 
 String inputs such as `"잔액 01,250원"` preserve leading zeros and spacing
 without numeric formatting. ASCII digits roll when the value changes.

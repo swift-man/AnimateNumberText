@@ -62,7 +62,9 @@ public struct AnimateNumberTextAnimation: Equatable, Sendable {
   ///     `301.9` settles as `3`, then `0`, then `1`, then `9` at quarter-second
   ///     intervals.
   ///   - revolutions: The number of full 0–9 turns each digit makes before
-  ///     landing on its value.
+  ///     landing on its value. Each letter cycles the same number of times
+  ///     through up to ten input letters, starting at its own position and
+  ///     wrapping to the beginning as needed.
   public static func reel(spinningDuration: TimeInterval = 0.9,
                           settleDuration: TimeInterval = 0.25,
                           revolutions: Int = 1) -> AnimateNumberTextAnimation {

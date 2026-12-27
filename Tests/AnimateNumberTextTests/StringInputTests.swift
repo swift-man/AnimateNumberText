@@ -106,6 +106,39 @@ struct CharacterRollTests {
 }
 
 struct StringReviewRegressionTests {
+  @Test(arguments: [false, true])
+  func returningFromUnifiedTextStartsWithCurrentDigits(isReel: Bool) {
+    var state = ColumnState()
+    for text in ["ABC 12", "مرحبا 98", "XYZ 34"] {
+      if text.requiresUnifiedText {
+        state.resetForStaticText()
+        #expect(state.columns.isEmpty)
+        #expect(state.displayedString == nil)
+        #expect(state.reelPositions.isEmpty)
+      } else {
+        let initialized = state.initializeIfNeeded(for: text, isReel: isReel)
+        #expect(initialized)
+      }
+    }
+    #expect(state.displayedString == "XYZ 34")
+    #expect(state.columns.compactMap { $0.value.digitValue } == [3, 4])
+    #expect(state.reelPositions == (isReel ? state.columns.currentDigitPositions() : [:]))
+  }
+
+  @Test
+  func longReelsBoundMeasurementAndWrapAtTheEnd() {
+    let letters = (0..<500).compactMap { Unicode.Scalar(0xAC00 + $0).map { String($0) } }
+    for index in letters.indices {
+      let roll = CharacterRoll(previous: "", target: letters[index], symbols: letters,
+                               ordinal: index, animation: .reel())
+      #expect(roll.steps == 11)
+      #expect(roll.measuredLetters.count == 10)
+      #expect(roll.symbol(at: 1) == letters[index])
+      #expect(roll.symbol(at: 10) == letters[(index + 9) % letters.count])
+      #expect(roll.symbol(at: roll.steps) == letters[index])
+    }
+  }
+
   @Test
   func movesLettersPastSeparatorsWithoutReplacingThem() {
     var columns = "한 글".map { TextColumn(value: TextType($0)) }

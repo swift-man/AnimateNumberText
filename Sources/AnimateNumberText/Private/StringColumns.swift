@@ -1,5 +1,25 @@
 import Foundation
 
+/// Keep column identities and reel offsets scoped to one continuous animated display.
+struct ColumnState {
+  var columns: [TextColumn] = []
+  var displayedString: String?
+  var reelPositions: [UUID: Double] = [:]
+
+  mutating func resetForStaticText() {
+    self = ColumnState()
+  }
+
+  @discardableResult
+  mutating func initializeIfNeeded(for text: String, isReel: Bool) -> Bool {
+    guard displayedString == nil else { return false }
+    columns = text.map { TextColumn(value: TextType($0)) }
+    if isReel { reelPositions = columns.currentDigitPositions() }
+    displayedString = text
+    return true
+  }
+}
+
 extension String {
   // A row of separate Text views cannot perform bidi ordering or contextual shaping.
   private static let contextualText = try? NSRegularExpression(

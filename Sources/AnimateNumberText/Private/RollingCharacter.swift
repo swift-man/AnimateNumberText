@@ -28,8 +28,15 @@ struct CharacterRoll {
 
   private var extraStep: Double { start.fraction > 0 ? 1 : 0 }
 
+  // Match the ten stops of a digit reel. Start each window at its own target.
+  private var cycleLength: Int { min(10, symbols.count) }
+
+  private func candidate(at offset: Int) -> String {
+    symbols[(ordinal + offset) % symbols.count]
+  }
+
   var steps: Double {
-    extraStep + 1 + Double(animation.reelRevolutions) * Double(symbols.count)
+    extraStep + 1 + Double(animation.reelRevolutions) * Double(cycleLength)
   }
 
   var direction: CGFloat {
@@ -47,8 +54,8 @@ struct CharacterRoll {
     if step == extraStep { return start.incoming }
     if step > steps { return "" }
     if step == steps || symbols.isEmpty { return target }
-    let offset = Int((step - extraStep - 1).truncatingRemainder(dividingBy: Double(symbols.count)))
-    return symbols[(ordinal + offset) % symbols.count]
+    let offset = Int((step - extraStep - 1).truncatingRemainder(dividingBy: Double(cycleLength)))
+    return candidate(at: offset)
   }
 
   func frame(at position: Double) -> LetterFrame {
@@ -61,7 +68,9 @@ struct CharacterRoll {
 
   var measuredLetters: [String] {
     var letters = [start.current, start.incoming, target]
-    if animation.reelRevolutions > 0 { letters += symbols }
+    if animation.reelRevolutions > 0 {
+      letters += (0..<cycleLength).map { candidate(at: $0) }
+    }
     var seen = Set<String>()
     return letters.filter { !$0.isEmpty && seen.insert($0).inserted }
   }

@@ -32,16 +32,7 @@ public struct AnimateNumberText: View {
   private let animation: AnimateNumberTextAnimation
   private let glyphBleed: EdgeInsets
 
-  @State
-  private var animationRange: [TextColumn] = []
-
-  @State
-  private var displayedString: String?
-
-  /// Continuous reel positions keyed by digit column id. Used by `.reel`
-  /// animations so each digit can spin through multiple 0–9 turns.
-  @State
-  private var reelPositions: [UUID: Double] = [:]
+  @State private var columnState = ColumnState()
 
   /// Creates an animated number text view.
   ///
@@ -159,6 +150,7 @@ public struct AnimateNumberText: View {
       Text(verbatim: stringValue)
         .font(font.weight(weight))
         .foregroundColor(textColor)
+        .onAppear { columnState.resetForStaticText() }
     } else {
       animatedColumns(for: stringValue)
         .accessibilityElement(children: .ignore)
@@ -168,7 +160,7 @@ public struct AnimateNumberText: View {
 
   private func animatedColumns(for stringValue: String) -> some View {
     let columns = renderedColumns
-    let symbols = formatter == nil ? animationRange.rollingSymbols : []
+    let symbols = formatter == nil ? columnState.columns.rollingSymbols : []
 
     return HStack(spacing: 0) {
       ForEach(columns) { renderedColumn in
@@ -200,6 +192,7 @@ public struct AnimateNumberText: View {
       initializeAnimationRangeIfNeeded(for: stringValue)
     }
     .task(id: stringValue) {
+      guard !Task.isCancelled else { return }
       scheduleAnimationUpdateIfNeeded(for: stringValue)
     }
   }
@@ -209,11 +202,11 @@ public struct AnimateNumberText: View {
     if initializeAnimationRangeIfNeeded(for: stringValue) {
       return
     }
-    guard displayedString != stringValue || animationRange.count != stringValue.count else { return }
+    guard columnState.displayedString != stringValue || columnState.columns.count != stringValue.count else { return }
 
     resizeAnimationRange(to: stringValue)
 
-    guard animationRange.count == stringValue.count else { return }
+    guard columnState.columns.count == stringValue.count else { return }
 
     if formatter == nil && reduceMotion {
       settingAnimationRange(stringValue, isAnimate: false)
@@ -221,27 +214,22 @@ public struct AnimateNumberText: View {
     } else {
       settingAnimationRange(stringValue, isAnimate: true)
     }
-    displayedString = stringValue
+    columnState.displayedString = stringValue
   }
 
   @MainActor
   @discardableResult
   private func initializeAnimationRangeIfNeeded(for stringValue: String) -> Bool {
-    guard displayedString == nil else { return false }
-
-    animationRange = stringValue.map { TextColumn(value: TextType($0)) }
-    synchronizeReelPositions()
-    displayedString = stringValue
-    return true
+    columnState.initializeIfNeeded(for: stringValue, isReel: animation.isReel)
   }
 
   @MainActor
   private func resizeAnimationRange(to stringValue: String) {
     withoutAnimation {
       if formatter == nil {
-        animationRange.alignStringColumns(to: stringValue)
+        columnState.columns.alignStringColumns(to: stringValue)
       } else {
-        animationRange.resizeForAnimation(to: stringValue)
+        columnState.columns.resizeForAnimation(to: stringValue)
       }
       synchronizeReelPositions()
     }
@@ -250,9 +238,9 @@ public struct AnimateNumberText: View {
   private var renderedColumns: [RenderedTextColumn] {
     var digitOrdinal = 0
     var letterOrdinal = 0
-    let digitCount = animationRange.digitCount
+    let digitCount = columnState.columns.digitCount
 
-    return animationRange.map { column in
+    return columnState.columns.map { column in
       let ordinal = column.value.isNumber ? digitOrdinal : nil
       let letter = formatter == nil && column.value.rollingSymbol != nil ? letterOrdinal : nil
       if letter != nil { letterOrdinal += 1 }
@@ -272,7 +260,7 @@ public struct AnimateNumberText: View {
   private func digitColumn(for column: TextColumn, digitOrdinal: Int?, digitCount: Int) -> some View {
     if animation.isReel {
       let number = column.value.digitValue ?? 0
-      let position = reelPositions[column.id] ?? Double(number)
+      let position = columnState.reelPositions[column.id] ?? Double(number)
       let ordinal = digitOrdinal ?? 0
 
       ReelDigitColumn(position: position,
@@ -324,14 +312,14 @@ public struct AnimateNumberText: View {
   private func settingAnimationRange(_ string: String, isAnimate: Bool) {
     let characters = Swift.Array<Character>(string)
     let immediateUpdates = characters.enumerated().filter { index, value in
-      animationRange.needsUpdate(to: value, index: index)
-        && (!isAnimate || !animationRange.canAnimateDigitChange(to: value, index: index))
+      columnState.columns.needsUpdate(to: value, index: index)
+        && (!isAnimate || !columnState.columns.canAnimateDigitChange(to: value, index: index))
     }
 
     if !immediateUpdates.isEmpty {
       withoutAnimation {
         for (index, value) in immediateUpdates {
-          animationRange.set(value, index: index)
+          columnState.columns.set(value, index: index)
         }
       }
     }
@@ -347,17 +335,17 @@ public struct AnimateNumberText: View {
 
   @MainActor
   private func settingSmoothAnimationRange(_ characters: [Character]) {
-    let digitCount = animationRange.digitCount
-    let digitOrdinals = animationRange.digitOrdinalsByIndex()
+    let digitCount = columnState.columns.digitCount
+    let digitOrdinals = columnState.columns.digitOrdinalsByIndex()
 
     for (index, value) in characters.enumerated()
-      where animationRange.needsUpdate(to: value, index: index)
-        && animationRange.canAnimateDigitChange(to: value, index: index) {
+      where columnState.columns.needsUpdate(to: value, index: index)
+        && columnState.columns.canAnimateDigitChange(to: value, index: index) {
       let digitOrdinal = digitOrdinals[index] ?? index
 
       withAnimation(animation.digitAnimation(at: digitOrdinal,
                                              digitCount: digitCount)) {
-        animationRange.set(value, index: index)
+        columnState.columns.set(value, index: index)
       }
     }
 
@@ -367,34 +355,34 @@ public struct AnimateNumberText: View {
   @MainActor
   private func settingReelAnimationRange(_ characters: [Character]) {
     synchronizeReelPositions()
-    let nextPositions = animationRange.reelPositions(updatingTo: characters,
+    let nextPositions = columnState.columns.reelPositions(updatingTo: characters,
                                                      animation: animation,
-                                                     currentPositions: reelPositions)
+                                                     currentPositions: columnState.reelPositions)
 
     for (index, value) in characters.enumerated()
-      where animationRange.canAnimateDigitChange(to: value, index: index) {
-      animationRange.set(value, index: index)
+      where columnState.columns.canAnimateDigitChange(to: value, index: index) {
+      columnState.columns.set(value, index: index)
     }
 
-    reelPositions = nextPositions
+    columnState.reelPositions = nextPositions
   }
 
   @MainActor
   private func synchronizeReelPositions() {
     guard animation.isReel else { return }
 
-    let nextPositions = animationRange.preservingReelPositions(reelPositions)
-    guard reelPositions != nextPositions else { return }
+    let nextPositions = columnState.columns.preservingReelPositions(columnState.reelPositions)
+    guard columnState.reelPositions != nextPositions else { return }
 
-    reelPositions = nextPositions
+    columnState.reelPositions = nextPositions
   }
 
   @MainActor
   private func synchronizeReelPositionsToCurrentDigits() {
-    let nextPositions = animationRange.currentDigitPositions()
-    guard reelPositions != nextPositions else { return }
+    let nextPositions = columnState.columns.currentDigitPositions()
+    guard columnState.reelPositions != nextPositions else { return }
 
-    reelPositions = nextPositions
+    columnState.reelPositions = nextPositions
   }
 
   private func withoutAnimation(_ updates: () -> Void) {
