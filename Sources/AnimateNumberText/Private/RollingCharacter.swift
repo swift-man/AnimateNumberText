@@ -88,8 +88,8 @@ struct RollingCharacter: View {
   let animation: AnimateNumberTextAnimation
   let glyphBleed: EdgeInsets
 
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var presentation = LetterPresentation()
+  let reduceMotion: Bool
+  @State var presentation = LetterPresentation()
 
   var body: some View {
     if reduceMotion {
