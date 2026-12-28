@@ -19,14 +19,26 @@ struct CharacterTransitionHostingTests {
     return window
   }
 
-  private func waitForLayout(_ view: NSView, until ready: () -> Bool) async throws {
+  private func waitForLayout(
+    _ view: NSView,
+    waitingFor condition: String,
+    observed: @autoclosure () -> String,
+    sourceLocation: SourceLocation = #_sourceLocation,
+    until ready: () -> Bool
+  ) async throws {
     let deadline = ProcessInfo.processInfo.systemUptime + 3
-    repeat {
+    while true {
       view.layoutSubtreeIfNeeded()
       view.displayIfNeeded()
+      // Check again after the final sleep before reporting a timeout.
       if ready() { return }
+      if ProcessInfo.processInfo.systemUptime >= deadline {
+        Issue.record("Timed out after 3 seconds waiting for \(condition). Last observation: \(observed())",
+                     sourceLocation: sourceLocation)
+        return
+      }
       try await Task.sleep(nanoseconds: 16_000_000)
-    } while ProcessInfo.processInfo.systemUptime < deadline
+    }
   }
 
   @Test
@@ -43,12 +55,55 @@ struct CharacterTransitionHostingTests {
     view.layoutSubtreeIfNeeded()
     // Drive the real SwiftUI change callback without relying on a particular refresh rate.
     view.rootView = strip(at: 0.375)
-    try await waitForLayout(view) { presentation.frame.fraction == 0.375 }
+    try await waitForLayout(view, waitingFor: "37.5% progress", observed: "\(presentation.frame)") {
+      presentation.frame.fraction == 0.375
+    }
     let frame = presentation.frame
     #expect(frame == LetterFrame(current: "한", incoming: "사", fraction: 0.375))
     let next = CharacterRoll(previous: frame.current, target: "별", symbols: ["별"],
                              ordinal: 0, animation: .smooth(), interrupted: frame)
     #expect(next.frame(at: next.start.fraction) == frame)
+  }
+
+  @Test
+  func rollingCharacterKeepsIncomingLetterWhenRetargeted() async throws {
+    let presentation = LetterPresentation()
+    let font = Font.system(size: 48)
+    func letter(_ target: String, reduceMotion: Bool = false,
+                initial: LetterPresentation = LetterPresentation()) -> some View {
+      RollingCharacter(target: target, symbols: [target], ordinal: 0,
+                       animation: .smooth(duration: 1), glyphBleed: EdgeInsets(),
+                       reduceMotion: reduceMotion, presentation: initial)
+        .font(font)
+    }
+
+    // Seed the observer only once. SwiftUI must preserve the same state across root updates.
+    let view = NSHostingView(rootView: letter("i", reduceMotion: true, initial: presentation))
+    let wide = NSHostingView(rootView: Text(verbatim: "W").font(font))
+    let narrow = NSHostingView(rootView: Text(verbatim: "l").font(font))
+    let window = host(view, wide, narrow)
+    defer { window.contentView = nil }
+    try #require(wide.fittingSize.width > narrow.fittingSize.width)
+    try await waitForLayout(view, waitingFor: "initial i", observed: "\(presentation.frame)") {
+      presentation.frame.current == "i"
+    }
+
+    view.rootView = letter("W")
+    try await waitForLayout(view, waitingFor: "i moving to W", observed: "\(presentation.frame)") {
+      presentation.frame.current == "i" && presentation.frame.incoming == "W"
+    }
+    try #require(presentation.frame.fraction > 0 && presentation.frame.fraction < 1)
+
+    // Both endpoints are narrow. Only the interrupted frame can contribute W's width.
+    view.rootView = letter("l")
+    view.layoutSubtreeIfNeeded()
+    #expect(view.fittingSize.width == wide.fittingSize.width)
+    try await waitForLayout(view, waitingFor: "settled l at width \(narrow.fittingSize.width)",
+                            observed: "\(presentation.frame), width \(view.fittingSize.width)") {
+      presentation.frame.current == "l" && view.fittingSize.width == narrow.fittingSize.width
+    }
+    #expect(presentation.frame == LetterFrame(current: "l"))
+    #expect(view.fittingSize.width == narrow.fittingSize.width)
   }
 
   @Test(arguments: [AnimateNumberTextAnimation.smooth(duration: 0.2),
@@ -67,7 +122,8 @@ struct CharacterTransitionHostingTests {
 
     try #require(wide.fittingSize.width > narrow.fittingSize.width)
     #expect(view.fittingSize.width == wide.fittingSize.width)
-    try await waitForLayout(view) {
+    try await waitForLayout(view, waitingFor: "i at width \(narrow.fittingSize.width)",
+                            observed: "\(presentation.frame), width \(view.fittingSize.width)") {
       presentation.frame.current == "i" && view.fittingSize.width == narrow.fittingSize.width
     }
     #expect(presentation.frame == LetterFrame(current: "i", direction: roll.direction))

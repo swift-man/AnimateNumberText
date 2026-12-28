@@ -168,7 +168,7 @@ public struct AnimateNumberText: View {
         case .string(let string):
           if let ordinal = renderedColumn.letterOrdinal {
             RollingCharacter(target: string, symbols: symbols, ordinal: ordinal,
-                             animation: animation, glyphBleed: glyphBleed)
+                             animation: animation, glyphBleed: glyphBleed, reduceMotion: reduceMotion)
               .font(font.weight(weight))
               .foregroundColor(textColor)
           } else {
