@@ -1,5 +1,17 @@
 import SwiftUI
 
+private enum NumberTextMotionKey: EnvironmentKey {
+  static let defaultValue: Bool? = nil
+}
+
+extension EnvironmentValues {
+  // Use the system preference unless the hosting environment supplies a local value.
+  var numberTextReduceMotion: Bool {
+    get { self[NumberTextMotionKey.self] ?? accessibilityReduceMotion }
+    set { self[NumberTextMotionKey.self] = newValue }
+  }
+}
+
 /// The two glyphs on either side of a partially completed step.
 struct LetterFrame: Equatable {
   let current: String
@@ -87,9 +99,20 @@ struct RollingCharacter: View {
   let ordinal: Int
   let animation: AnimateNumberTextAnimation
   let glyphBleed: EdgeInsets
-
   let reduceMotion: Bool
-  @State var presentation = LetterPresentation()
+  @State private var presentation: LetterPresentation
+
+  init(target: String, symbols: [String], ordinal: Int,
+       animation: AnimateNumberTextAnimation, glyphBleed: EdgeInsets,
+       reduceMotion: Bool, presentation: LetterPresentation = LetterPresentation()) {
+    self.target = target
+    self.symbols = symbols
+    self.ordinal = ordinal
+    self.animation = animation
+    self.glyphBleed = glyphBleed
+    self.reduceMotion = reduceMotion
+    _presentation = State(initialValue: presentation)
+  }
 
   var body: some View {
     if reduceMotion {

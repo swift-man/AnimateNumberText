@@ -31,9 +31,10 @@ struct CharacterTransitionHostingTests {
       view.layoutSubtreeIfNeeded()
       view.displayIfNeeded()
       // Check again after the final sleep before reporting a timeout.
-      if ready() { return }
-      if ProcessInfo.processInfo.systemUptime >= deadline {
-        Issue.record("Timed out after 3 seconds waiting for \(condition). Last observation: \(observed())",
+      let satisfied = ready()
+      if satisfied || ProcessInfo.processInfo.systemUptime >= deadline {
+        try #require(satisfied,
+                     "Timed out after 3 seconds waiting for \(condition). Last observation: \(observed())",
                      sourceLocation: sourceLocation)
         return
       }
@@ -69,10 +70,10 @@ struct CharacterTransitionHostingTests {
   func rollingCharacterKeepsIncomingLetterWhenRetargeted() async throws {
     let presentation = LetterPresentation()
     let font = Font.system(size: 48)
-    func letter(_ target: String, reduceMotion: Bool = false,
+    func letter(_ target: String, duration: TimeInterval = 0.3, reduceMotion: Bool = false,
                 initial: LetterPresentation = LetterPresentation()) -> some View {
       RollingCharacter(target: target, symbols: [target], ordinal: 0,
-                       animation: .smooth(duration: 1), glyphBleed: EdgeInsets(),
+                       animation: .smooth(duration: duration), glyphBleed: EdgeInsets(),
                        reduceMotion: reduceMotion, presentation: initial)
         .font(font)
     }
@@ -88,7 +89,8 @@ struct CharacterTransitionHostingTests {
       presentation.frame.current == "i"
     }
 
-    view.rootView = letter("W")
+    // Keep the intermediate frame observable throughout the wait, even on busy runners.
+    view.rootView = letter("W", duration: 6)
     try await waitForLayout(view, waitingFor: "i moving to W", observed: "\(presentation.frame)") {
       presentation.frame.current == "i" && presentation.frame.incoming == "W"
     }
@@ -104,6 +106,44 @@ struct CharacterTransitionHostingTests {
     }
     #expect(presentation.frame == LetterFrame(current: "l"))
     #expect(view.fittingSize.width == narrow.fittingSize.width)
+  }
+
+  @Test
+  func stringViewFollowsReduceMotionChanges() async throws {
+    let font = Font.system(size: 48)
+    func label(reduced: Bool) -> some View {
+      AnimateNumberText(font: font, value: "Wi", animation: .reel(spinningDuration: 30))
+        .environment(\.layoutDirection, .leftToRight)
+        .environment(\.numberTextReduceMotion, reduced)
+    }
+
+    // While spinning, both columns reserve W's width. Reduce Motion restores i's width.
+    let view = NSHostingView(rootView: label(reduced: false))
+    func reference(_ second: String) -> some View {
+      HStack(spacing: 0) {
+        Text(verbatim: "W")
+        Text(verbatim: second)
+      }
+      .font(font.weight(.regular))
+    }
+    let wide = NSHostingView(rootView: reference("W"))
+    let narrow = NSHostingView(rootView: reference("i"))
+    let window = host(view, wide, narrow)
+    defer { window.contentView = nil }
+
+    let spinning = wide.fittingSize.width
+    let stationary = narrow.fittingSize.width
+    try #require(spinning > stationary)
+    try await waitForLayout(view, waitingFor: "spinning width \(spinning)",
+                            observed: "width \(view.fittingSize.width)") {
+      view.fittingSize.width == spinning
+    }
+
+    view.rootView = label(reduced: true)
+    try await waitForLayout(view, waitingFor: "static width \(stationary)",
+                            observed: "width \(view.fittingSize.width)") {
+      view.fittingSize.width == stationary
+    }
   }
 
   @Test(arguments: [AnimateNumberTextAnimation.smooth(duration: 0.2),
